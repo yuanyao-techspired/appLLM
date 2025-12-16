@@ -3,6 +3,7 @@ import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { TranslateScreen } from '../screens/TranslateScreen';
+import { ChatScreen } from '../screens/ChatScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 
 const Tab = createBottomTabNavigator();
@@ -43,6 +44,13 @@ export const AppNavigator: React.FC = () => {
           component={TranslateScreen}
           options={{
             tabBarLabel: 'Translate',
+          }}
+        />
+        <Tab.Screen
+          name="Chat"
+          component={ChatScreen}
+          options={{
+            tabBarLabel: 'Chat',
           }}
         />
         <Tab.Screen

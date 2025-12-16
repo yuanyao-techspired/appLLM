@@ -16,6 +16,7 @@ type LlamaContextParams = {
 export interface LLMService {
   initModel(modelPath: string): Promise<void>;
   translate(text: string, sourceLang: string, targetLang: string): Promise<string>;
+  chat(messages: Array<{ role: 'user' | 'assistant'; content: string }>): Promise<string>;
   isModelLoaded(): boolean;
   unloadModel(): Promise<void>;
 }
@@ -75,13 +76,17 @@ class LLMServiceImpl implements LLMService {
       // Build translation prompt
       const prompt = buildTranslationPrompt(text, sourceLang, targetLang);
 
-      // Generate translation
-      // Note: llama.rn completion API may vary - adjust based on actual package
-      const stopWords = ['</s>', '<|end|>', '<|eot_id|>', '<|end_of_text|>', '<|im_end|>', '<|EOT|>', '<|END_OF_TURN_TOKEN|>', '<|end_of_turn|>', '<|endoftext|>'];
+      // Generate translation with proper stop sequences for Qwen
+      const stopWords = [
+        '<|im_end|>',  // Primary stop token for Qwen
+        '<|endoftext|>',
+        '<|im_start|>', // Stop if model tries to start a new turn
+        '</s>',
+      ];
       
       const result = await this.context.completion({
         prompt: prompt,
-        n_predict: 512, // Maximum tokens to generate
+        n_predict: 256, // Maximum tokens to generate
         stop: stopWords,
         temperature: 0.1, // Low temperature for deterministic translation
         top_p: 0.9,
@@ -90,14 +95,13 @@ class LLMServiceImpl implements LLMService {
       // Extract translated text from result
       let translatedText = result.text.trim();
 
-      // Clean up the output - remove any prompt artifacts
-      // The model might include the prompt or extra text
+      // Clean up the output - remove any ChatML tokens and prompt artifacts
       translatedText = translatedText
+        .replace(/^<\|im_start\|>assistant\s*/i, '')
+        .replace(/<\|im_end\|>.*$/g, '') // Remove any trailing im_end tokens
+        .replace(/<\|im_start\|>.*$/g, '') // Remove any new turn attempts
         .replace(/^You are a translation engine\.\s*/i, '')
         .replace(/^Translate the following text.*?:\s*/i, '')
-        .replace(/^Text:\s*/i, '')
-        .replace(/^"""\s*/g, '')
-        .replace(/"""\s*$/g, '')
         .trim();
 
       // If the output is empty or seems invalid, return original text with error note
@@ -108,6 +112,72 @@ class LLMServiceImpl implements LLMService {
       return translatedText;
     } catch (error: any) {
       throw new Error(`Translation failed: ${error.message}`);
+    }
+  }
+
+  /**
+   * Chat with the model using a conversation history
+   * Uses Qwen2.5 ChatML format with <|im_start|> and <|im_end|> tokens
+   */
+  async chat(
+    messages: Array<{ role: 'user' | 'assistant'; content: string }>,
+  ): Promise<string> {
+    if (!this.context || !this.isLoaded) {
+      throw new Error('Model is not loaded. Please initialize the model first.');
+    }
+
+    try {
+      // Build chat prompt using Qwen2.5 ChatML format
+      // Qwen models require <|im_start|> and <|im_end|> tokens for proper formatting
+      let prompt = '<|im_start|>system\nYou are a helpful assistant. Please respond to the user in a friendly and helpful manner.<|im_end|>\n';
+      
+      // Add conversation history in ChatML format
+      for (const msg of messages) {
+        if (msg.role === 'user') {
+          prompt += `<|im_start|>user\n${msg.content}<|im_end|>\n`;
+        } else {
+          prompt += `<|im_start|>assistant\n${msg.content}<|im_end|>\n`;
+        }
+      }
+      
+      // Add final assistant prompt (model will generate after this)
+      prompt += '<|im_start|>assistant\n';
+
+      // Generate response with proper stop sequences for Qwen
+      // <|im_end|> is the primary stop token for Qwen ChatML format
+      const stopWords = [
+        '<|im_end|>',  // Primary stop token for Qwen
+        '<|endoftext|>',
+        '<|im_start|>', // Stop if model tries to start a new turn
+        '</s>',
+      ];
+      
+      const result = await this.context.completion({
+        prompt: prompt,
+        n_predict: 256, // Reduced to prevent excessive repetition
+        stop: stopWords,
+        temperature: 0.7, // Higher temperature for more natural conversation
+        top_p: 0.9,
+      });
+
+      // Extract response text
+      let responseText = result.text.trim();
+
+      // Clean up the output - remove any remaining ChatML tokens
+      responseText = responseText
+        .replace(/^<\|im_start\|>assistant\s*/i, '')
+        .replace(/<\|im_end\|>.*$/g, '') // Remove any trailing im_end tokens
+        .replace(/<\|im_start\|>.*$/g, '') // Remove any new turn attempts
+        .trim();
+
+      // If the output is empty, return a default message
+      if (!responseText || responseText.length === 0) {
+        throw new Error('Chat produced empty result');
+      }
+
+      return responseText;
+    } catch (error: any) {
+      throw new Error(`Chat failed: ${error.message}`);
     }
   }
 

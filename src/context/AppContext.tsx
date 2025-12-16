@@ -35,6 +35,7 @@ interface AppContextType {
   loadModel: () => Promise<void>;
   resetModel: () => Promise<void>;
   translate: (text: string, sourceLang: string, targetLang: string) => Promise<string>;
+  chat: (messages: Array<{ role: 'user' | 'assistant'; content: string }>) => Promise<string>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -175,6 +176,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({
     [],
   );
 
+  const chat = useCallback(
+    async (messages: Array<{ role: 'user' | 'assistant'; content: string }>): Promise<string> => {
+      if (!llmService.isModelLoaded()) {
+        throw new Error('Model is not loaded. Please load the model first.');
+      }
+      return await llmService.chat(messages);
+    },
+    [],
+  );
+
   // Check model status on mount
   useEffect(() => {
     checkModelStatus();
@@ -194,6 +205,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({
         loadModel,
         resetModel,
         translate,
+        chat,
       }}>
       {children}
     </AppContext.Provider>
