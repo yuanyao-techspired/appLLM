@@ -31,7 +31,9 @@ export const SettingsScreen: React.FC = () => {
       case 'downloading':
         return 'Downloading...';
       case 'downloaded':
-        return 'Downloaded';
+        return 'Downloaded (Not Loaded)';
+      case 'loading':
+        return 'Loading...';
       case 'loaded':
         return 'Loaded';
       default:
@@ -47,6 +49,8 @@ export const SettingsScreen: React.FC = () => {
         return '#007AFF';
       case 'downloaded':
         return '#FF9500';
+      case 'loading':
+        return '#007AFF';
       case 'loaded':
         return '#34C759';
       default:
@@ -125,7 +129,9 @@ export const SettingsScreen: React.FC = () => {
             downloadProgress === null &&
             'Downloading model file...'}
           {modelStatus === 'downloaded' &&
-            'The model file is downloaded but not loaded into memory. It will be loaded when you start translating.'}
+            'The model file is downloaded but not loaded into memory. It will be loaded automatically when you start translating.'}
+          {modelStatus === 'loading' &&
+            'The model is currently being loaded into memory. Please wait...'}
           {modelStatus === 'loaded' &&
             'The model is loaded and ready for translations.'}
         </Text>

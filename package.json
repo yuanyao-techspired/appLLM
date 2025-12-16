@@ -17,6 +17,7 @@
     "@react-navigation/bottom-tabs": "^6.5.20",
     "@react-navigation/native": "^6.1.17",
     "@react-navigation/native-stack": "^6.9.26",
+    "llama.rn": "^0.10.0-rc.0",
     "react": "18.2.0",
     "react-native": "^0.73.11",
     "react-native-fs": "^2.20.0",

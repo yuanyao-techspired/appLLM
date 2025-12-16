@@ -11,13 +11,16 @@ import {
   getModelSize,
   formatFileSize,
   deleteModel as deleteModelFile,
+  getModelPath,
 } from '../utils/modelPath';
 import { downloadModel, DownloadProgressCallback } from '../utils/modelDownload';
+import { llmService } from '../services/LLMService';
 
 export type ModelStatus =
   | 'not_downloaded'
   | 'downloading'
   | 'downloaded'
+  | 'loading'
   | 'loaded';
 
 interface AppContextType {
@@ -29,7 +32,9 @@ interface AppContextType {
   isLoading: boolean;
   checkModelStatus: () => Promise<void>;
   downloadModel: () => Promise<void>;
+  loadModel: () => Promise<void>;
   resetModel: () => Promise<void>;
+  translate: (text: string, sourceLang: string, targetLang: string) => Promise<string>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -52,11 +57,18 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({
     try {
       const exists = await modelExists();
       if (exists) {
+        const path = await getModelPath();
         const size = await getModelSize();
+        setModelPath(path);
         setModelSize(size);
         setModelSizeFormatted(size ? formatFileSize(size) : null);
-        setModelStatus('downloaded');
-        // Model path will be set when needed
+        
+        // Check if model is loaded in LLMService
+        if (llmService.isModelLoaded()) {
+          setModelStatus('loaded');
+        } else {
+          setModelStatus('downloaded');
+        }
       } else {
         setModelStatus('not_downloaded');
         setModelSize(null);
@@ -103,9 +115,39 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({
     }
   }, [modelStatus, checkModelStatus]);
 
+  const loadModel = useCallback(async () => {
+    if (!modelPath) {
+      throw new Error('Model path not available. Please download the model first.');
+    }
+
+    if (llmService.isModelLoaded()) {
+      setModelStatus('loaded');
+      return; // Already loaded
+    }
+
+    setIsLoading(true);
+    setModelStatus('loading');
+
+    try {
+      await llmService.initModel(modelPath);
+      setModelStatus('loaded');
+    } catch (error: any) {
+      console.error('Model loading failed:', error);
+      setModelStatus('downloaded'); // Revert to downloaded state
+      throw error;
+    } finally {
+      setIsLoading(false);
+    }
+  }, [modelPath]);
+
   const resetModel = useCallback(async () => {
     setIsLoading(true);
     try {
+      // Unload model first if loaded
+      if (llmService.isModelLoaded()) {
+        await llmService.unloadModel();
+      }
+      
       const deleted = await deleteModelFile();
       if (deleted) {
         setModelStatus('not_downloaded');
@@ -123,6 +165,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({
     }
   }, []);
 
+  const translate = useCallback(
+    async (text: string, sourceLang: string, targetLang: string): Promise<string> => {
+      if (!llmService.isModelLoaded()) {
+        throw new Error('Model is not loaded. Please load the model first.');
+      }
+      return await llmService.translate(text, sourceLang, targetLang);
+    },
+    [],
+  );
+
   // Check model status on mount
   useEffect(() => {
     checkModelStatus();
@@ -139,7 +191,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({
         isLoading,
         checkModelStatus,
         downloadModel: downloadModelFile,
+        loadModel,
         resetModel,
+        translate,
       }}>
       {children}
     </AppContext.Provider>

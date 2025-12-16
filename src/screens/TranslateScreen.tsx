@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Alert,
   Keyboard,
@@ -13,16 +13,37 @@ import {
 import { LanguageSelector } from '../components/LanguageSelector';
 import { LoadingIndicator } from '../components/LoadingIndicator';
 import { ErrorMessage } from '../components/ErrorMessage';
-import { mockLLMService } from '../services/MockLLMService';
+import { useAppContext } from '../context/AppContext';
 import { getLanguageName } from '../types/Language';
 
 export const TranslateScreen: React.FC = () => {
+  const { modelStatus, loadModel, translate } = useAppContext();
   const [inputText, setInputText] = useState('');
   const [sourceLanguage, setSourceLanguage] = useState('en');
   const [targetLanguage, setTargetLanguage] = useState('es');
   const [translatedText, setTranslatedText] = useState('');
   const [isTranslating, setIsTranslating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isLoadingModel, setIsLoadingModel] = useState(false);
+
+  // Auto-load model if downloaded but not loaded
+  useEffect(() => {
+    const autoLoadModel = async () => {
+      if (modelStatus === 'downloaded' && !isLoadingModel) {
+        setIsLoadingModel(true);
+        try {
+          await loadModel();
+        } catch (err: any) {
+          console.error('Auto-load model failed:', err);
+          setError('Failed to load model. Please try again.');
+        } finally {
+          setIsLoadingModel(false);
+        }
+      }
+    };
+
+    autoLoadModel();
+  }, [modelStatus, loadModel, isLoadingModel]);
 
   const handleTranslate = async () => {
     if (!inputText.trim()) {
@@ -35,20 +56,41 @@ export const TranslateScreen: React.FC = () => {
       return;
     }
 
+    // Check if model is loaded
+    if (modelStatus !== 'loaded') {
+      if (modelStatus === 'downloaded') {
+        // Try to load model
+        setIsLoadingModel(true);
+        try {
+          await loadModel();
+        } catch (err: any) {
+          Alert.alert(
+            'Model Not Ready',
+            'Failed to load model. Please try again.',
+          );
+          setIsLoadingModel(false);
+          return;
+        }
+        setIsLoadingModel(false);
+      } else {
+        Alert.alert(
+          'Model Not Available',
+          'Please download the model from Settings first.',
+        );
+        return;
+      }
+    }
+
     Keyboard.dismiss();
     setIsTranslating(true);
     setError(null);
     setTranslatedText('');
 
     try {
-      const result = await mockLLMService.translate(
-        inputText,
-        sourceLanguage,
-        targetLanguage,
-      );
+      const result = await translate(inputText, sourceLanguage, targetLanguage);
       setTranslatedText(result);
-    } catch (err) {
-      setError('Translation failed. Please try again.');
+    } catch (err: any) {
+      setError(err.message || 'Translation failed. Please try again.');
       console.error('Translation error:', err);
     } finally {
       setIsTranslating(false);
@@ -85,12 +127,42 @@ export const TranslateScreen: React.FC = () => {
         />
       </View>
 
+      {modelStatus === 'not_downloaded' && (
+        <View style={styles.warningContainer}>
+          <Text style={styles.warningText}>
+            Model not downloaded. Please download it from Settings.
+          </Text>
+        </View>
+      )}
+
+      {modelStatus === 'downloaded' && (
+        <View style={styles.infoContainer}>
+          <Text style={styles.infoText}>
+            Loading model... Please wait.
+          </Text>
+        </View>
+      )}
+
+      {isLoadingModel && <LoadingIndicator size="small" />}
+
       <TouchableOpacity
-        style={[styles.button, isTranslating && styles.buttonDisabled]}
+        style={[
+          styles.button,
+          (isTranslating ||
+            modelStatus !== 'loaded' ||
+            isLoadingModel) &&
+            styles.buttonDisabled,
+        ]}
         onPress={handleTranslate}
-        disabled={isTranslating}>
+        disabled={
+          isTranslating || modelStatus !== 'loaded' || isLoadingModel
+        }>
         <Text style={styles.buttonText}>
-          {isTranslating ? 'Translating...' : 'Translate'}
+          {isTranslating
+            ? 'Translating...'
+            : modelStatus !== 'loaded'
+              ? 'Model Not Ready'
+              : 'Translate'}
         </Text>
       </TouchableOpacity>
 
@@ -166,5 +238,31 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 24,
     color: '#000',
+  },
+  warningContainer: {
+    backgroundColor: '#FFF3CD',
+    borderWidth: 1,
+    borderColor: '#FFC107',
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 16,
+  },
+  warningText: {
+    fontSize: 14,
+    color: '#856404',
+    textAlign: 'center',
+  },
+  infoContainer: {
+    backgroundColor: '#D1ECF1',
+    borderWidth: 1,
+    borderColor: '#0C5460',
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 16,
+  },
+  infoText: {
+    fontSize: 14,
+    color: '#0C5460',
+    textAlign: 'center',
   },
 });
