@@ -1,14 +1,35 @@
-import React from 'react';
-import { SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import {
+  Alert,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  ActivityIndicator,
+} from 'react-native';
 import { useAppContext } from '../context/AppContext';
+import { LoadingIndicator } from '../components/LoadingIndicator';
 
 export const SettingsScreen: React.FC = () => {
-  const { modelStatus } = useAppContext();
+  const {
+    modelStatus,
+    modelSizeFormatted,
+    downloadProgress,
+    isLoading,
+    downloadModel,
+    resetModel,
+  } = useAppContext();
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
 
   const getModelStatusText = () => {
     switch (modelStatus) {
       case 'not_downloaded':
         return 'Not Downloaded';
+      case 'downloading':
+        return 'Downloading...';
       case 'downloaded':
         return 'Downloaded';
       case 'loaded':
@@ -22,6 +43,8 @@ export const SettingsScreen: React.FC = () => {
     switch (modelStatus) {
       case 'not_downloaded':
         return '#FF3B30';
+      case 'downloading':
+        return '#007AFF';
       case 'downloaded':
         return '#FF9500';
       case 'loaded':
@@ -29,6 +52,53 @@ export const SettingsScreen: React.FC = () => {
       default:
         return '#666';
     }
+  };
+
+  const handleDownload = async () => {
+    if (modelStatus === 'downloading' || isDownloading) {
+      return;
+    }
+
+    setIsDownloading(true);
+    try {
+      await downloadModel();
+      Alert.alert('Success', 'Model downloaded successfully!');
+    } catch (error: any) {
+      Alert.alert(
+        'Download Failed',
+        error.message || 'Failed to download model. Please try again.',
+      );
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
+  const handleReset = () => {
+    Alert.alert(
+      'Reset Model',
+      'Are you sure you want to delete the downloaded model? This action cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            setIsResetting(true);
+            try {
+              await resetModel();
+              Alert.alert('Success', 'Model deleted successfully.');
+            } catch (error: any) {
+              Alert.alert(
+                'Reset Failed',
+                error.message || 'Failed to delete model. Please try again.',
+              );
+            } finally {
+              setIsResetting(false);
+            }
+          },
+        },
+      ],
+    );
   };
 
   return (
@@ -47,12 +117,30 @@ export const SettingsScreen: React.FC = () => {
         </View>
         <Text style={styles.statusDescription}>
           {modelStatus === 'not_downloaded' &&
-            'The translation model is not downloaded. Download it in a later phase to enable translations.'}
+            'The translation model is not downloaded. Click "Download Model" to download it.'}
+          {modelStatus === 'downloading' &&
+            downloadProgress !== null &&
+            `Downloading... ${downloadProgress.toFixed(1)}%`}
+          {modelStatus === 'downloading' &&
+            downloadProgress === null &&
+            'Downloading model file...'}
           {modelStatus === 'downloaded' &&
-            'The model file is downloaded but not loaded into memory.'}
+            'The model file is downloaded but not loaded into memory. It will be loaded when you start translating.'}
           {modelStatus === 'loaded' &&
             'The model is loaded and ready for translations.'}
         </Text>
+        {modelStatus === 'downloading' && downloadProgress !== null && (
+          <View style={styles.progressContainer}>
+            <View style={styles.progressBar}>
+              <View
+                style={[
+                  styles.progressFill,
+                  { width: `${downloadProgress}%` },
+                ]}
+              />
+            </View>
+          </View>
+        )}
       </View>
 
       <View style={styles.section}>
@@ -67,23 +155,68 @@ export const SettingsScreen: React.FC = () => {
         </View>
         <View style={styles.infoRow}>
           <Text style={styles.infoLabel}>Size:</Text>
-          <Text style={styles.infoValue}>~300-400 MB</Text>
+          <Text style={styles.infoValue}>
+            {modelSizeFormatted || '~300-400 MB'}
+          </Text>
         </View>
       </View>
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Actions</Text>
         <View style={styles.buttonContainer}>
-          <View style={[styles.button, styles.buttonDisabled]}>
-            <Text style={styles.buttonTextDisabled}>
-              Download Model (Phase 3)
-            </Text>
-          </View>
+          <TouchableOpacity
+            style={[
+              styles.button,
+              (modelStatus === 'downloading' ||
+                modelStatus === 'downloaded' ||
+                isDownloading ||
+                isLoading) &&
+                styles.buttonDisabled,
+            ]}
+            onPress={handleDownload}
+            disabled={
+              modelStatus === 'downloading' ||
+              modelStatus === 'downloaded' ||
+              isDownloading ||
+              isLoading
+            }>
+            {isDownloading || modelStatus === 'downloading' ? (
+              <View style={styles.buttonContent}>
+                <ActivityIndicator size="small" color="#FFF" />
+                <Text style={styles.buttonText}>Downloading...</Text>
+              </View>
+            ) : (
+              <Text style={styles.buttonText}>Download Model</Text>
+            )}
+          </TouchableOpacity>
         </View>
         <View style={styles.buttonContainer}>
-          <View style={[styles.button, styles.buttonDisabled]}>
-            <Text style={styles.buttonTextDisabled}>Reset Model (Phase 3)</Text>
-          </View>
+          <TouchableOpacity
+            style={[
+              styles.button,
+              styles.buttonDanger,
+              (modelStatus === 'not_downloaded' ||
+                modelStatus === 'downloading' ||
+                isResetting ||
+                isLoading) &&
+                styles.buttonDisabled,
+            ]}
+            onPress={handleReset}
+            disabled={
+              modelStatus === 'not_downloaded' ||
+              modelStatus === 'downloading' ||
+              isResetting ||
+              isLoading
+            }>
+            {isResetting ? (
+              <View style={styles.buttonContent}>
+                <ActivityIndicator size="small" color="#FFF" />
+                <Text style={styles.buttonText}>Deleting...</Text>
+              </View>
+            ) : (
+              <Text style={styles.buttonText}>Reset Model</Text>
+            )}
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -95,7 +228,7 @@ export const SettingsScreen: React.FC = () => {
         </View>
         <View style={styles.infoRow}>
           <Text style={styles.infoLabel}>Phase:</Text>
-          <Text style={styles.infoValue}>Phase 1 - Foundation & UI</Text>
+          <Text style={styles.infoValue}>Phase 3 - Model Management</Text>
         </View>
       </View>
       </ScrollView>
@@ -165,12 +298,40 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 8,
     alignItems: 'center',
+    backgroundColor: '#007AFF',
+  },
+  buttonDanger: {
+    backgroundColor: '#FF3B30',
   },
   buttonDisabled: {
     backgroundColor: '#F0F0F0',
   },
+  buttonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  buttonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#FFF',
+  },
   buttonTextDisabled: {
     fontSize: 16,
     color: '#999',
+  },
+  progressContainer: {
+    marginTop: 12,
+  },
+  progressBar: {
+    height: 8,
+    backgroundColor: '#E0E0E0',
+    borderRadius: 4,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: '#007AFF',
+    borderRadius: 4,
   },
 });
