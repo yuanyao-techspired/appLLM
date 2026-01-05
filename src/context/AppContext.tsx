@@ -15,6 +15,13 @@ import {
 } from '../utils/modelPath';
 import { downloadModel, DownloadProgressCallback } from '../utils/modelDownload';
 import { llmService } from '../services/LLMService';
+import {
+  AVAILABLE_MODELS,
+  ModelConfig,
+  DEFAULT_MODEL_ID,
+  getModelConfig,
+} from '../types/Model';
+import RNFS from 'react-native-fs';
 
 export type ModelStatus =
   | 'not_downloaded'
@@ -24,12 +31,15 @@ export type ModelStatus =
   | 'loaded';
 
 interface AppContextType {
+  selectedModelId: string;
+  availableModels: ModelConfig[];
   modelStatus: ModelStatus;
   modelPath: string | null;
   modelSize: number | null;
   modelSizeFormatted: string | null;
   downloadProgress: number | null;
   isLoading: boolean;
+  setSelectedModel: (modelId: string) => Promise<void>;
   checkModelStatus: () => Promise<void>;
   downloadModel: () => Promise<void>;
   loadModel: () => Promise<void>;
@@ -40,9 +50,39 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
+// Storage key for selected model ID
+const SELECTED_MODEL_KEY = '@appLLM:selectedModelId';
+
+// Helper to load selected model from storage
+const loadSelectedModelId = async (): Promise<string> => {
+  try {
+    const storagePath = `${RNFS.DocumentDirectoryPath}/.selectedModelId`;
+    const exists = await RNFS.exists(storagePath);
+    if (exists) {
+      const content = await RNFS.readFile(storagePath, 'utf8');
+      return content.trim() || DEFAULT_MODEL_ID;
+    }
+    return DEFAULT_MODEL_ID;
+  } catch (error) {
+    console.error('Error loading selected model:', error);
+    return DEFAULT_MODEL_ID;
+  }
+};
+
+// Helper to save selected model to storage
+const saveSelectedModelId = async (modelId: string): Promise<void> => {
+  try {
+    const storagePath = `${RNFS.DocumentDirectoryPath}/.selectedModelId`;
+    await RNFS.writeFile(storagePath, modelId, 'utf8');
+  } catch (error) {
+    console.error('Error saving selected model:', error);
+  }
+};
+
 export const AppProvider: React.FC<{ children: ReactNode }> = ({
   children,
 }) => {
+  const [selectedModelId, setSelectedModelIdState] = useState<string>(DEFAULT_MODEL_ID);
   const [modelStatus, setModelStatus] = useState<ModelStatus>('not_downloaded');
   const [modelPath, setModelPath] = useState<string | null>(null);
   const [modelSize, setModelSize] = useState<number | null>(null);
@@ -54,12 +94,41 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({
   );
   const [isLoading, setIsLoading] = useState(false);
 
+  const setSelectedModel = useCallback(async (modelId: string) => {
+    // Unload current model if loaded
+    if (llmService.isModelLoaded()) {
+      await llmService.unloadModel();
+    }
+    
+    setSelectedModelIdState(modelId);
+    await saveSelectedModelId(modelId);
+    
+    // Reset state for new model
+    setModelPath(null);
+    setModelSize(null);
+    setModelSizeFormatted(null);
+    setModelStatus('not_downloaded');
+    
+    // Check status of newly selected model
+    const exists = await modelExists(modelId);
+    if (exists) {
+      const path = await getModelPath(modelId);
+      const size = await getModelSize(modelId);
+      setModelPath(path);
+      setModelSize(size);
+      setModelSizeFormatted(size ? formatFileSize(size) : null);
+      setModelStatus('downloaded');
+    } else {
+      setModelStatus('not_downloaded');
+    }
+  }, []);
+
   const checkModelStatus = useCallback(async () => {
     try {
-      const exists = await modelExists();
+      const exists = await modelExists(selectedModelId);
       if (exists) {
-        const path = await getModelPath();
-        const size = await getModelSize();
+        const path = await getModelPath(selectedModelId);
+        const size = await getModelSize(selectedModelId);
         setModelPath(path);
         setModelSize(size);
         setModelSizeFormatted(size ? formatFileSize(size) : null);
@@ -80,7 +149,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({
       console.error('Error checking model status:', error);
       setModelStatus('not_downloaded');
     }
-  }, []);
+  }, [selectedModelId]);
 
   const downloadModelFile = useCallback(async () => {
     if (modelStatus === 'downloading') {
@@ -96,7 +165,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({
     };
 
     try {
-      const result = await downloadModel(onProgress);
+      const result = await downloadModel(selectedModelId, onProgress);
 
       if (result.success) {
         setModelPath(result.path);
@@ -114,7 +183,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({
       setIsLoading(false);
       setDownloadProgress(null);
     }
-  }, [modelStatus, checkModelStatus]);
+  }, [modelStatus, selectedModelId, checkModelStatus]);
 
   const loadModel = useCallback(async () => {
     if (!modelPath) {
@@ -149,7 +218,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({
         await llmService.unloadModel();
       }
       
-      const deleted = await deleteModelFile();
+      const deleted = await deleteModelFile(selectedModelId);
       if (deleted) {
         setModelStatus('not_downloaded');
         setModelPath(null);
@@ -164,7 +233,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [selectedModelId]);
 
   const translate = useCallback(
     async (text: string, sourceLang: string, targetLang: string): Promise<string> => {
@@ -186,20 +255,34 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({
     [],
   );
 
-  // Check model status on mount
+  // Load selected model ID on mount
   useEffect(() => {
-    checkModelStatus();
-  }, [checkModelStatus]);
+    const loadModelId = async () => {
+      const modelId = await loadSelectedModelId();
+      setSelectedModelIdState(modelId);
+    };
+    loadModelId();
+  }, []);
+
+  // Check model status when selected model changes
+  useEffect(() => {
+    if (selectedModelId) {
+      checkModelStatus();
+    }
+  }, [selectedModelId, checkModelStatus]);
 
   return (
     <AppContext.Provider
       value={{
+        selectedModelId,
+        availableModels: AVAILABLE_MODELS,
         modelStatus,
         modelPath,
         modelSize,
         modelSizeFormatted,
         downloadProgress,
         isLoading,
+        setSelectedModel,
         checkModelStatus,
         downloadModel: downloadModelFile,
         loadModel,

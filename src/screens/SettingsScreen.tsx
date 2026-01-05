@@ -14,15 +14,19 @@ import { LoadingIndicator } from '../components/LoadingIndicator';
 
 export const SettingsScreen: React.FC = () => {
   const {
+    selectedModelId,
+    availableModels,
     modelStatus,
     modelSizeFormatted,
     downloadProgress,
     isLoading,
+    setSelectedModel,
     downloadModel,
     resetModel,
   } = useAppContext();
   const [isDownloading, setIsDownloading] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
+  const [isChangingModel, setIsChangingModel] = useState(false);
 
   const getModelStatusText = () => {
     switch (modelStatus) {
@@ -150,19 +154,84 @@ export const SettingsScreen: React.FC = () => {
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Model Information</Text>
+        <Text style={styles.sectionTitle}>Model Selection</Text>
+        {availableModels.map((model) => {
+          const isSelected = model.id === selectedModelId;
+          const isDownloaded = modelStatus !== 'not_downloaded' && isSelected;
+          
+          return (
+            <TouchableOpacity
+              key={model.id}
+              style={[
+                styles.modelOption,
+                isSelected && styles.modelOptionSelected,
+              ]}
+              onPress={async () => {
+                if (model.id !== selectedModelId) {
+                  setIsChangingModel(true);
+                  try {
+                    await setSelectedModel(model.id);
+                  } catch (error: any) {
+                    Alert.alert('Error', 'Failed to change model');
+                  } finally {
+                    setIsChangingModel(false);
+                  }
+                }
+              }}
+              disabled={isChangingModel || isLoading}>
+              <View style={styles.modelOptionContent}>
+                <View style={styles.modelOptionHeader}>
+                  <Text style={styles.modelOptionName}>{model.name}</Text>
+                  {isSelected && (
+                    <View style={styles.selectedBadge}>
+                      <Text style={styles.selectedBadgeText}>Selected</Text>
+                    </View>
+                  )}
+                  {isDownloaded && isSelected && (
+                    <View style={styles.downloadedBadge}>
+                      <Text style={styles.downloadedBadgeText}>Downloaded</Text>
+                    </View>
+                  )}
+                </View>
+                <Text style={styles.modelOptionDescription}>
+                  {model.description}
+                </Text>
+                <View style={styles.modelOptionMeta}>
+                  <Text style={styles.modelOptionMetaText}>
+                    Size: {model.size}
+                  </Text>
+                  <Text style={styles.modelOptionMetaText}>
+                    • {model.quantization}
+                  </Text>
+                </View>
+              </View>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Current Model Information</Text>
         <View style={styles.infoRow}>
           <Text style={styles.infoLabel}>Model:</Text>
-          <Text style={styles.infoValue}>Qwen2.5-0.5B-Instruct</Text>
+          <Text style={styles.infoValue}>
+            {availableModels.find((m) => m.id === selectedModelId)?.name ||
+              'Unknown'}
+          </Text>
         </View>
         <View style={styles.infoRow}>
           <Text style={styles.infoLabel}>Quantization:</Text>
-          <Text style={styles.infoValue}>4-bit GGUF</Text>
+          <Text style={styles.infoValue}>
+            {availableModels.find((m) => m.id === selectedModelId)
+              ?.quantization || 'Unknown'}
+          </Text>
         </View>
         <View style={styles.infoRow}>
           <Text style={styles.infoLabel}>Size:</Text>
           <Text style={styles.infoValue}>
-            {modelSizeFormatted || '~300-400 MB'}
+            {modelSizeFormatted ||
+              availableModels.find((m) => m.id === selectedModelId)?.size ||
+              'Unknown'}
           </Text>
         </View>
       </View>
@@ -339,6 +408,71 @@ const styles = StyleSheet.create({
     height: '100%',
     backgroundColor: '#007AFF',
     borderRadius: 4,
+  },
+  modelOption: {
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
+    borderRadius: 8,
+    padding: 16,
+    marginBottom: 12,
+    backgroundColor: '#FFF',
+  },
+  modelOptionSelected: {
+    borderColor: '#007AFF',
+    borderWidth: 2,
+    backgroundColor: '#F0F8FF',
+  },
+  modelOptionContent: {
+    width: '100%',
+  },
+  modelOptionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  modelOptionName: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#000',
+    flex: 1,
+  },
+  selectedBadge: {
+    backgroundColor: '#007AFF',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 4,
+  },
+  selectedBadgeText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#FFF',
+  },
+  downloadedBadge: {
+    backgroundColor: '#34C759',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 4,
+  },
+  downloadedBadgeText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#FFF',
+  },
+  modelOptionDescription: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 8,
+    lineHeight: 20,
+  },
+  modelOptionMeta: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  modelOptionMetaText: {
+    fontSize: 12,
+    color: '#999',
   },
 });
 

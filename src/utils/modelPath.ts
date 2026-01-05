@@ -1,12 +1,18 @@
 import RNFS from 'react-native-fs';
+import { ModelConfig, getModelConfig } from '../types/Model';
 
 /**
- * Get the path to the model file in Application Support directory
+ * Get the path to the model file for a specific model ID
  * Note: react-native-fs doesn't have direct Application Support access,
  * so we use DocumentDirectoryPath which is accessible and persistent
  */
-export const getModelPath = async (): Promise<string> => {
-  const modelFileName = 'qwen2.5-0.5b-instruct.gguf';
+export const getModelPath = async (modelId: string): Promise<string> => {
+  const modelConfig = getModelConfig(modelId);
+  if (!modelConfig) {
+    throw new Error(`Model config not found for ID: ${modelId}`);
+  }
+
+  const modelFileName = modelConfig.fileName;
   // Use DocumentDirectoryPath - it's persistent and accessible
   // For iOS, this maps to the app's Documents directory
   const basePath = RNFS.DocumentDirectoryPath;
@@ -22,11 +28,11 @@ export const getModelPath = async (): Promise<string> => {
 };
 
 /**
- * Check if the model file exists
+ * Check if the model file exists for a specific model ID
  */
-export const modelExists = async (): Promise<boolean> => {
+export const modelExists = async (modelId: string): Promise<boolean> => {
   try {
-    const modelPath = await getModelPath();
+    const modelPath = await getModelPath(modelId);
     return await RNFS.exists(modelPath);
   } catch (error) {
     console.error('Error checking model existence:', error);
@@ -35,11 +41,11 @@ export const modelExists = async (): Promise<boolean> => {
 };
 
 /**
- * Get the size of the model file in bytes
+ * Get the size of the model file in bytes for a specific model ID
  */
-export const getModelSize = async (): Promise<number | null> => {
+export const getModelSize = async (modelId: string): Promise<number | null> => {
   try {
-    const modelPath = await getModelPath();
+    const modelPath = await getModelPath(modelId);
     const exists = await RNFS.exists(modelPath);
     if (!exists) {
       return null;
@@ -64,11 +70,11 @@ export const formatFileSize = (bytes: number): string => {
 };
 
 /**
- * Delete the model file
+ * Delete the model file for a specific model ID
  */
-export const deleteModel = async (): Promise<boolean> => {
+export const deleteModel = async (modelId: string): Promise<boolean> => {
   try {
-    const modelPath = await getModelPath();
+    const modelPath = await getModelPath(modelId);
     const exists = await RNFS.exists(modelPath);
     if (!exists) {
       return true; // Already deleted

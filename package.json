@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "android": "react-native run-android",
-    "ios": "react-native run-ios",
-    "ios:device": "cd ios && xcodebuild -workspace appLLM.xcworkspace -scheme appLLM -configuration Debug -destination 'id=00008140-000478E81013C01C' build && cd ..",
+    "ios": "react-native run-ios -- --allowProvisioningUpdates",
+    "ios:device": "cd ios && xcodebuild -workspace appLLM.xcworkspace -scheme appLLM -configuration Debug -destination 'id=00008140-000478E81013C01C' -allowProvisioningUpdates build && cd ..",
     "ios:simulator": "react-native run-ios --simulator=\"iPhone 17 Pro\"",
     "lint": "eslint .",
     "start": "react-native start",

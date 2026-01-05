@@ -1,19 +1,6 @@
 import RNFS from 'react-native-fs';
 import { getModelPath } from './modelPath';
-
-/**
- * Model download configuration
- * Qwen2.5-0.5B-Instruct GGUF model (4-bit quantization, ~429 MB)
- * Direct download URL from Hugging Face
- */
-export const MODEL_URL =
-  'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_0.gguf';
-
-/**
- * Expected SHA256 checksum (optional - set to null if not available)
- * Note: Checksum verification not yet implemented - will skip for now
- */
-export const MODEL_CHECKSUM: string | null = null;
+import { ModelConfig, getModelConfig } from '../types/Model';
 
 /**
  * Download progress callback type
@@ -35,12 +22,21 @@ export type DownloadResult =
  * Download the model file with progress tracking
  */
 export const downloadModel = async (
+  modelId: string,
   onProgress?: DownloadProgressCallback,
 ): Promise<DownloadResult> => {
   try {
-    const modelPath = await getModelPath();
+    const modelConfig = getModelConfig(modelId);
+    if (!modelConfig) {
+      return {
+        success: false,
+        error: `Model configuration not found for ID: ${modelId}`,
+      };
+    }
+
+    const modelPath = await getModelPath(modelId);
     const downloadOptions = {
-      fromUrl: MODEL_URL,
+      fromUrl: modelConfig.url,
       toFile: modelPath,
       background: false,
       discretionary: false,
@@ -63,19 +59,6 @@ export const downloadModel = async (
     const result = await RNFS.downloadFile(downloadOptions).promise;
 
     if (result.statusCode === 200) {
-      // Verify checksum if provided
-      if (MODEL_CHECKSUM) {
-        const isValid = await verifyChecksum(modelPath, MODEL_CHECKSUM);
-        if (!isValid) {
-          // Delete invalid file
-          await RNFS.unlink(modelPath);
-          return {
-            success: false,
-            error: 'Checksum verification failed. File may be corrupted.',
-          };
-        }
-      }
-
       return { success: true, path: modelPath };
     } else {
       return {
