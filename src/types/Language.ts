@@ -17,3 +17,5 @@ export const getLanguageName = (code: string): string => {
   const language = LANGUAGES.find((lang) => lang.code === code);
   return language?.name || code;
 };
+
+

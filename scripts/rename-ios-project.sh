@@ -75,3 +75,5 @@ echo ""
 echo "✨ iOS project renamed successfully!"
 echo "Next step: Run 'cd ios && pod install'"
 
+
+

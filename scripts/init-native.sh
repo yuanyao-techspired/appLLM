@@ -67,3 +67,5 @@ echo "2. For Android: Make sure Android Studio and SDK are configured"
 echo "3. Run: npm run ios or npm run android"
 
 
+
+

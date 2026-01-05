@@ -38,3 +38,5 @@ echo ""
 echo "Or open Xcode and build from there:"
 echo "  open appLLM.xcworkspace"
 
+
+
